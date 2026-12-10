@@ -6,43 +6,162 @@
   <meta name="theme-color" content="#121212">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <title>Χρονόμετρο</title>
+  <title>TimeCalc</title>
   <style>
     * {
       box-sizing: border-box;
       margin: 0;
       padding: 0;
-      font-family: system-ui, -apple-system, sans-serif;
       user-select: none;
       -webkit-tap-highlight-color: transparent;
     }
+    /* Η γραμματοσειρά ορίζεται στο body και κληρονομείται. Όταν οριζόταν στο «*»,
+       τα εσωτερικά span των LCD έχαναν την DSEG7 και έβγαιναν με απλά γράμματα (10/12/2026). */
     body {
+      font-family: system-ui, -apple-system, sans-serif;
       background-color: #121212;
       color: #ffffff;
-      display: flex;
-      justify-content: center;
-      align-items: center;
       height: 100dvh;
       overflow: hidden;
     }
-    .container {
+    button { font-family: inherit; } /* τα κουμπιά δεν κληρονομούν γραμματοσειρά από μόνα τους */
+    .app {
       display: flex;
       flex-direction: column;
-      align-items: center;
-      gap: 3rem;
-      width: 100%;
-      max-width: 420px;
-      padding: 1.5rem;
+      height: 100dvh;
+      max-width: 480px;
+      margin: 0 auto;
     }
-    .time-display {
-      font-size: 4.2rem;
+
+    /* ---------- Πάνω μπάρα ---------- */
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: calc(0.6rem + env(safe-area-inset-top)) 1rem 0.6rem;
+    }
+    .topbar h1 {
+      font-size: 1.15rem;
+      font-weight: 600;
+      color: #e0e0e0;
+    }
+    .menu-btn {
+      display: flex;
+      align-items: center;
+      gap: 0.4rem;
+      background: #2a2a2a;
+      border: none;
+      border-radius: 12px;
+      color: #fff;
+      padding: 0.55rem 0.8rem;
+      font-size: 0.95rem;
+      cursor: pointer;
+    }
+    .menu-btn:active { transform: scale(0.95); }
+
+    /* ---------- Μενού τύπου toast ---------- */
+    .overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.5);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s;
+      z-index: 10;
+    }
+    .overlay.open {
+      opacity: 1;
+      pointer-events: auto;
+    }
+    .toast-menu {
+      position: fixed;
+      left: 50%;
+      bottom: calc(1.2rem + env(safe-area-inset-bottom));
+      transform: translate(-50%, 140%);
+      width: calc(100% - 2rem);
+      max-width: 420px;
+      background: #1f1f1f;
+      border-radius: 18px;
+      padding: 0.6rem;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6);
+      transition: transform 0.25s ease-out;
+      z-index: 11;
+    }
+    .toast-menu.open { transform: translate(-50%, 0); }
+    .toast-menu .menu-title {
+      font-size: 0.8rem;
+      color: #9e9e9e;
+      padding: 0.4rem 0.8rem 0.6rem;
+    }
+    .menu-item {
+      display: flex;
+      align-items: center;
+      gap: 0.9rem;
+      width: 100%;
+      background: transparent;
+      border: none;
+      border-radius: 12px;
+      color: #fff;
+      font-size: 1.1rem;
+      padding: 0.9rem 0.8rem;
+      cursor: pointer;
+      text-align: left;
+    }
+    .menu-item:active { background: #2c2c2c; }
+    .menu-item.active { background: #2e3b2f; }
+    .menu-item .check { margin-left: auto; color: #66bb6a; visibility: hidden; }
+    .menu-item.active .check { visibility: visible; }
+
+    /* ---------- Οθόνες ---------- */
+    .view {
+      flex: 1;
+      display: none;
+      min-height: 0;
+    }
+    .view.active { display: flex; }
+
+    /* ---------- Χρονόμετρο (ρετρό ψηφιακή συσκευή) ---------- */
+    #view-timer {
+      padding: 0 0.6rem calc(0.6rem + env(safe-area-inset-bottom));
+    }
+    .timer-device { gap: 1rem; }
+    .timer-page {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 1.1rem;
+      min-height: 0;
+    }
+    #view-timer.show-laps #timer-main { display: none; }
+    #view-timer:not(.show-laps) #timer-laps { display: none; }
+    .timer-lcd { min-height: 0; padding-bottom: 0.6rem; }
+    /* Ενδείξεις στην πάνω γραμμή της LCD. Το RUN ανάβει όσο μετράει. */
+    .ind-run { visibility: hidden; }
+    #view-timer.running .ind-run { visibility: visible; }
+    .time-display, .laps-total {
+      position: relative;
+      font-family: 'DSEG7', ui-monospace, monospace;
+      text-align: right;
+      white-space: nowrap;
+      line-height: 1.25;
+    }
+    .time-display { font-size: clamp(2.4rem, 15vw, 3.7rem); margin-top: 1.2rem; }
+    .laps-total   { font-size: clamp(2rem, 11vw, 2.8rem); }
+    /* Ψηφία και αχνά «8» στο ίδιο κελί πλέγματος, ώστε να πέφτουν ακριβώς το ένα πάνω στο άλλο.
+       Με position:absolute έπεφταν λίγο πιο ψηλά. */
+    .time-display, .laps-total { display: grid; justify-items: end; }
+    .time-display > span, .laps-total > span { grid-area: 1 / 1; }
+    .time-display .ghost, .laps-total .ghost { opacity: 0.07; }
+    .lcd-sub {
+      font-family: 'Courier New', ui-monospace, monospace;
       font-weight: 700;
-      font-variant-numeric: tabular-nums;
-      letter-spacing: 2px;
+      font-size: 0.95rem;
+      text-align: right;
+      white-space: nowrap;
     }
     .controls {
       display: flex;
-      gap: 1rem;
+      gap: 0.9rem;
       width: 100%;
     }
     .btn {
@@ -51,55 +170,518 @@
       flex-direction: column;
       align-items: center;
       justify-content: center;
-      gap: 0.4rem;
-      padding: 1.2rem 0.5rem;
+      gap: 0.35rem;
+      padding: 1.1rem 0.5rem;
       border: none;
-      border-radius: 14px;
-      font-size: 1rem;
-      font-weight: 600;
-      color: #ffffff;
+      border-radius: 40% / 50%;
+      font-size: 0.85rem;
+      font-weight: 700;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+      color: #f2f2f2;
       cursor: pointer;
-      transition: transform 0.1s, opacity 0.2s;
+      transition: transform 0.06s, box-shadow 0.06s, opacity 0.2s;
     }
     .btn:active:not(:disabled) {
-      transform: scale(0.95);
+      transform: translateY(3px);
+      box-shadow: 0 1px 0 #0c0c0c;
     }
     .btn:disabled {
       opacity: 0.35;
       cursor: not-allowed;
     }
-    .start { background-color: #2e7d32; }
-    .stop  { background-color: #c62828; }
-    .reset { background-color: #424242; }
+    .start { background: linear-gradient(180deg, #3f9a45, #2a6e2f); box-shadow: 0 4px 0 #123a15, inset 0 1px 0 rgba(255,255,255,0.25); }
+    .stop  { background: linear-gradient(180deg, #d64545, #a32222); box-shadow: 0 4px 0 #4f0e0e, inset 0 1px 0 rgba(255,255,255,0.25); }
+    .reset { background: linear-gradient(180deg, #4a4a4f, #333337); box-shadow: 0 4px 0 #111,    inset 0 1px 0 rgba(255,255,255,0.15); }
+    .lap   { background: linear-gradient(180deg, #f08a34, #d56a14); box-shadow: 0 4px 0 #7a3708, inset 0 1px 0 rgba(255,255,255,0.3); }
+
+    /* ---------- Γύροι (δεύτερη οθόνη χρονομέτρου) ---------- */
+    .link-btn {
+      background: none;
+      border: none;
+      color: #f0a23a;
+      font-size: 0.95rem;
+      font-weight: 700;
+      letter-spacing: 1px;
+      padding: 0.5rem 0.8rem;
+      cursor: pointer;
+    }
+    .link-btn:active { opacity: 0.6; }
+    #btn-laps-open { align-self: center; margin-top: auto; }
+    .laps-head { margin-bottom: -0.6rem; }
+    /* Η λίστα γύρων μοιάζει με δεύτερη οθόνη LCD */
+    .laps-list-bezel {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+    }
+    .laps-list-bezel .lcd { flex: 1; min-height: 0; padding: 0.3rem 0.5rem; }
+    .laps-list {
+      list-style: none;
+      width: 100%;
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      font-family: 'Courier New', ui-monospace, monospace;
+      font-weight: 700;
+      font-size: 0.95rem;
+    }
+    .laps-list li {
+      display: grid;
+      grid-template-columns: 6rem 1fr 1fr;
+      padding: 0.35rem 0.1rem;
+      border-bottom: 1px dashed rgba(30, 38, 28, 0.25);
+    }
+    .laps-list li span:nth-child(2) { text-align: right; }
+    .laps-list li span:nth-child(3) { text-align: right; opacity: 0.55; }
+    /* Η LCD δεν έχει χρώματα: ο ταχύτερος/αργότερος σημαίνονται με MIN/MAX */
+    .laps-list li.best  span:nth-child(1)::after { content: ' MIN'; font-size: 0.65rem; }
+    .laps-list li.worst span:nth-child(1)::after { content: ' MAX'; font-size: 0.65rem; }
+    .laps-list li.laps-empty { display: block; text-align: center; padding: 1.2rem 0; opacity: 0.6; border: none; }
+
+    /* ---------- Επιστημονικό κομπιουτεράκι (ρετρό, τύπου LCD δεκαετίας '90) ---------- */
+    /* Γραμματοσειρά 7 τμημάτων DSEG7 Classic Italic, © keshikan, SIL Open Font License 1.1.
+       Ενσωματωμένη ώστε να δουλεύει και χωρίς σύνδεση. */
+    @font-face {
+      font-family: 'DSEG7';
+      src: url(data:font/woff2;base64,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) format('woff2');
+      font-display: block;
+    }
+    #view-calc {
+      padding: 0 0.6rem calc(0.6rem + env(safe-area-inset-bottom));
+    }
+    .device {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 0.6rem;
+      min-height: 0;
+      background: linear-gradient(180deg, #2b2b2e 0%, #1c1c1e 30%, #161617 100%);
+      border-radius: 22px 22px 30px 30px;
+      padding: 0.8rem 0.8rem 1rem;
+      box-shadow: inset 0 1px 0 rgba(255,255,255,0.12), inset 0 -3px 6px rgba(0,0,0,0.6), 0 6px 18px rgba(0,0,0,0.7);
+    }
+    .brand-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 0.2rem;
+    }
+    .brand {
+      display: flex;
+      flex-direction: column;
+      line-height: 1.1;
+    }
+    .brand b {
+      font-size: 1.15rem;
+      font-style: italic;
+      letter-spacing: 1px;
+      color: #d8d8dc;
+    }
+    .brand small {
+      font-size: 0.6rem;
+      letter-spacing: 2px;
+      color: #8c8c92;
+    }
+    .solar {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 2px;
+      width: 5.2rem;
+      height: 1.5rem;
+      padding: 2px;
+      background: #0d0d0d;
+      border-radius: 3px;
+    }
+    .solar i {
+      background: linear-gradient(135deg, #4a2f24, #2a1a14);
+      border-radius: 1px;
+    }
+    .lcd-bezel {
+      background: #3a3a3e;
+      border-radius: 10px;
+      padding: 0.45rem;
+      box-shadow: inset 0 2px 4px rgba(0,0,0,0.7);
+    }
+    .lcd {
+      background: linear-gradient(180deg, #b9c4a8 0%, #a9b597 100%);
+      border-radius: 4px;
+      padding: 0.25rem 0.55rem 0.35rem;
+      color: #1e261c;
+      box-shadow: inset 0 2px 5px rgba(0,0,0,0.35);
+      min-height: 6.6rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.15rem;
+    }
+    .lcd-ind {
+      display: flex;
+      gap: 0.9rem;
+      font-size: 0.68rem;
+      font-weight: 700;
+      height: 0.85rem;
+      letter-spacing: 1px;
+    }
+    .lcd-ind .off { visibility: hidden; }
+    .calc-expr {
+      font-family: 'Courier New', ui-monospace, monospace;
+      font-weight: 700;
+      font-size: 1.15rem;
+      white-space: nowrap;
+      overflow: hidden;
+      direction: rtl;          /* όταν μακραίνει, κρατά ορατό το τέλος */
+      text-align: left;
+      height: 1.5rem;
+      unicode-bidi: plaintext;
+    }
+    /* Αριθμός και εκθέτης στην ίδια γραμμή και στο ίδιο ύψος: «1.204 ×10^24».
+       Με εκθέτη τα ψηφία μικραίνουν λίγο, για να χωράνε. */
+    .lcd-main {
+      display: flex;
+      justify-content: flex-end;
+      align-items: baseline;
+      gap: 0;
+      margin-top: auto;
+      font-size: 1.75rem;
+      white-space: nowrap;
+    }
+    .lcd-main.has-exp { font-size: 1.35rem; }
+    .lcd-num {
+      font-family: 'DSEG7', ui-monospace, monospace;
+      line-height: 1.2;
+      /* ψηφία και αχνά «8» στο ίδιο κελί, ώστε να πέφτουν ακριβώς το ένα πάνω στο άλλο */
+      display: grid;
+      justify-items: end;
+    }
+    .lcd-num > span { grid-area: 1 / 1; }
+    /* Τα «σβηστά» τμήματα που φαίνονται αχνά, όπως στις πραγματικές LCD */
+    .lcd-num .ghost { opacity: 0.07; }
+    .lcd-main.has-exp .ghost { display: none; }
+    .calc-result.preview { opacity: 0.4; }
+    /* «1.204×10²⁴»: η βάση 10 στο ύψος του αριθμού, ο εκθέτης μικρός και ψηλά */
+    .lcd-ten {
+      display: none;
+      font-family: 'DSEG7', ui-monospace, monospace;
+      line-height: 1.2;
+    }
+    .lcd-main.has-exp .lcd-ten { display: inline; }
+    .lcd-times {
+      font-family: 'Courier New', ui-monospace, monospace;
+      font-weight: 700;
+      font-size: 0.8em;
+      margin: 0 0.12em 0 0.18em;
+    }
+    .lcd-exp {
+      font-family: 'DSEG7', ui-monospace, monospace;
+      font-size: 0.55em;
+      line-height: 1;
+      position: relative;
+      top: -0.95em;
+      margin-left: 0.1em;
+    }
+    .lcd-error {
+      font-family: 'Courier New', ui-monospace, monospace;
+      font-weight: 700;
+      font-size: 1.35rem;
+      margin-top: auto;
+      align-self: flex-end;
+    }
+    .lcd.has-error .lcd-main { display: none; }
+    .lcd:not(.has-error) .lcd-error { display: none; }
+
+    /* ---------- Διακόπτης SIMPLE | SCI ---------- */
+    .mode-switch {
+      display: flex;
+      align-items: center;
+      gap: 0.35rem;
+      background: none;
+      border: none;
+      color: #6f6f75;
+      font-size: 0.62rem;
+      font-weight: 700;
+      letter-spacing: 1px;
+      cursor: pointer;
+      padding: 0.4rem 0.2rem;
+    }
+    .ms-track {
+      position: relative;
+      width: 2.3rem;
+      height: 0.95rem;
+      background: #0d0d0d;
+      border-radius: 3px;
+      box-shadow: inset 0 1px 2px #000;
+    }
+    .ms-knob {
+      position: absolute;
+      top: 1px;
+      left: calc(100% - 1.05rem - 1px);
+      width: 1.05rem;
+      height: calc(100% - 2px);
+      background: linear-gradient(180deg, #c9c9cc, #7d7d82);
+      border-radius: 2px;
+      transition: left 0.15s;
+    }
+    #view-calc.simple .ms-knob { left: 1px; }
+    #view-calc.simple .ms-simple,
+    #view-calc:not(.simple) .ms-sci { color: #f0a23a; }
+
+    /* Simple: κρύβονται τα επιστημονικά πλήκτρα και οι ενδείξεις τους */
+    #view-calc.simple .sci-only,
+    #view-calc:not(.simple) .simple-only { display: none; }
+    #view-calc.simple .lcd-ind { visibility: hidden; }
+    #view-calc.simple .calc-keys { grid-template-rows: repeat(4, minmax(0, 1fr)); row-gap: 0.7rem; }
+    #view-calc.simple .key.num { font-size: 1.8rem; }
+    #view-calc.simple .key.clr { font-size: 1.3rem; }
+
+    .calc-keys {
+      flex: 1;
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      grid-template-rows: repeat(3, minmax(0, 1fr)) repeat(4, minmax(0, 1.2fr));
+      column-gap: 0.55rem;
+      row-gap: 0.25rem;
+      min-height: 0;
+    }
+    .cell {
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+    }
+    .alt {
+      height: 0.95rem;
+      font-size: 0.68rem;
+      font-weight: 700;
+      color: #f0a23a;
+      text-align: center;
+      white-space: nowrap;
+    }
+    .key {
+      flex: 1;
+      min-height: 0;
+      border: none;
+      border-radius: 9px 9px 12px 12px;
+      color: #f2f2f2;
+      cursor: pointer;
+      font-weight: 600;
+      transition: transform 0.06s, box-shadow 0.06s;
+    }
+    .key.fn {
+      background: linear-gradient(180deg, #4a4a4f, #333337);
+      box-shadow: 0 3px 0 #111, inset 0 1px 0 rgba(255,255,255,0.15);
+      font-size: 0.92rem;
+      border-radius: 40% / 50%;
+    }
+    .key.num {
+      background: linear-gradient(180deg, #3d3d42, #27272b);
+      box-shadow: 0 4px 0 #0c0c0c, inset 0 1px 0 rgba(255,255,255,0.15);
+      font-size: 1.45rem;
+    }
+    .key.clr {
+      background: linear-gradient(180deg, #f08a34, #d56a14);
+      box-shadow: 0 4px 0 #7a3708, inset 0 1px 0 rgba(255,255,255,0.3);
+      font-size: 1.05rem;
+      color: #fff;
+    }
+    .key.shift {
+      color: #f6c247;
+      font-size: 0.8rem;
+      letter-spacing: 0.5px;
+    }
+    /* Δεύτερη λειτουργία (SHIFT) σε πλήκτρα χωρίς χώρο για ετικέτα από πάνω */
+    .key[data-alt] { position: relative; }
+    .key[data-alt]::before {
+      content: attr(data-alt);
+      position: absolute;
+      top: 3px;
+      right: 8px;
+      font-size: 0.7rem;
+      color: #f0a23a;
+    }
+    .key.shift.on { background: linear-gradient(180deg, #6b5a2e, #4d401f); }
+    .key:active {
+      transform: translateY(3px);
+      box-shadow: 0 1px 0 #0c0c0c;
+    }
   </style>
 </head>
 <body>
-  <main class="container">
-    <div id="display" class="time-display">00:00.00</div>
-    
-    <div class="controls">
-      <button id="btn-start" class="btn start" aria-label="Start">
-        <svg viewBox="0 0 24 24" width="26" height="26" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
-        <span>Start</span>
+  <div class="app">
+    <header class="topbar">
+      <h1 id="app-title">Χρονόμετρο</h1>
+      <button id="btn-menu" class="menu-btn" aria-label="Επιλογή εργαλείου">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+        <span>Μενού</span>
       </button>
-      
-      <button id="btn-stop" class="btn stop" aria-label="Stop" disabled>
-        <svg viewBox="0 0 24 24" width="26" height="26" fill="currentColor"><path d="M6 6h12v12H6z"/></svg>
-        <span>Stop</span>
-      </button>
-      
-      <button id="btn-reset" class="btn reset" aria-label="Reset" disabled>
-        <svg viewBox="0 0 24 24" width="26" height="26" fill="currentColor"><path d="M12 5V1L7 6l5 5V7c3.31 0 6 2.69 6 6s-2.69 6-6 6-6-2.69-6-6H4c0 4.42 3.58 8 8 8s8-3.58 8-8-3.58-8-8-8z"/></svg>
-        <span>Reset</span>
-      </button>
-    </div>
-  </main>
+    </header>
+
+    <!-- Χρονόμετρο -->
+    <section id="view-timer" class="view">
+      <div class="device timer-device">
+        <div class="brand-row">
+          <div class="brand"><b>TimeCalc</b><small>STOPWATCH</small></div>
+          <div class="solar" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+        </div>
+
+      <!-- Δεύτερη οθόνη: γύροι (laps). Η πρώτη οθόνη μένει καθαρή. -->
+      <div id="timer-laps" class="timer-page">
+        <div class="laps-head">
+          <button id="btn-laps-back" class="link-btn">‹ ΠΙΣΩ</button>
+        </div>
+        <div class="lcd-bezel">
+          <div class="lcd timer-lcd">
+            <div class="lcd-ind"><span class="ind-run">RUN</span><span>LAP</span></div>
+            <div class="laps-total">
+              <span class="ghost" aria-hidden="true">88:88.88</span>
+              <span id="laps-total">00:00.00</span>
+            </div>
+            <div id="laps-current" class="lcd-sub">Γύρος 1 · 00:00.00</div>
+          </div>
+        </div>
+        <div class="controls">
+          <button id="btn-lap" class="btn lap" disabled>
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><path d="M14 6l-1-2H5v17h2v-7h5l1 2h7V6z"/></svg>
+            <span>Lap</span>
+          </button>
+          <button id="btn-laps-toggle" class="btn start">
+            <span id="laps-toggle-label">Start</span>
+          </button>
+        </div>
+        <div class="lcd-bezel laps-list-bezel">
+          <div class="lcd">
+            <ol id="laps-list" class="laps-list"></ol>
+          </div>
+        </div>
+      </div>
+
+      <div id="timer-main" class="timer-page">
+        <div class="lcd-bezel">
+          <div class="lcd timer-lcd">
+            <div class="lcd-ind"><span class="ind-run">RUN</span></div>
+            <div class="time-display">
+              <span class="ghost" aria-hidden="true">88:88.88</span>
+              <span id="display">00:00.00</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="controls">
+          <button id="btn-start" class="btn start" aria-label="Start">
+            <svg viewBox="0 0 24 24" width="26" height="26" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+            <span>Start</span>
+          </button>
+
+          <button id="btn-stop" class="btn stop" aria-label="Stop" disabled>
+            <svg viewBox="0 0 24 24" width="26" height="26" fill="currentColor"><path d="M6 6h12v12H6z"/></svg>
+            <span>Stop</span>
+          </button>
+
+          <button id="btn-reset" class="btn reset" aria-label="Reset" disabled>
+            <svg viewBox="0 0 24 24" width="26" height="26" fill="currentColor"><path d="M12 5V1L7 6l5 5V7c3.31 0 6 2.69 6 6s-2.69 6-6 6-6-2.69-6-6H4c0 4.42 3.58 8 8 8s8-3.58 8-8-3.58-8-8-8z"/></svg>
+            <span>Reset</span>
+          </button>
+        </div>
+
+        <button id="btn-laps-open" class="link-btn">ΓΥΡΟΙ <span id="laps-count"></span> ›</button>
+      </div>
+      </div>
+    </section>
+
+    <!-- Επιστημονικό κομπιουτεράκι -->
+    <section id="view-calc" class="view">
+      <div class="device">
+        <div class="brand-row">
+          <div class="brand"><b>TimeCalc</b><small id="brand-sub">SCIENTIFIC</small></div>
+          <button id="calc-mode-switch" class="mode-switch" aria-label="Simple ή Scientific">
+            <span class="ms-simple">SIMPLE</span><span class="ms-track"><span class="ms-knob"></span></span><span class="ms-sci">SCI</span>
+          </button>
+          <div class="solar" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+        </div>
+
+        <div class="lcd-bezel">
+          <div id="lcd" class="lcd">
+            <div class="lcd-ind">
+              <span id="ind-shift" class="off">S</span>
+              <span id="ind-angle">D</span>
+            </div>
+            <div id="calc-expr" class="calc-expr"></div>
+            <div id="lcd-main" class="lcd-main">
+              <div class="lcd-num">
+                <span class="ghost" aria-hidden="true">8888888888888</span>
+                <span id="calc-result" class="calc-result">0</span>
+              </div>
+              <span class="lcd-ten" aria-hidden="true"><span class="lcd-times">×</span>10</span>
+              <span id="calc-exp" class="lcd-exp"></span>
+            </div>
+            <div id="calc-error" class="lcd-error"></div>
+          </div>
+        </div>
+
+        <!-- Διάταξη πλήκτρων όπως στα κλασικά επιστημονικά. Τα πορτοκαλί πάνω από τα πλήκτρα = SHIFT. -->
+        <div id="calc-keys" class="calc-keys">
+          <div class="cell sci-only"><span class="alt"></span><button class="key fn shift" data-action="inv">SHIFT</button></div>
+          <div class="cell sci-only"><span class="alt"></span><button class="key fn" data-action="angle" id="key-angle">DRG</button></div>
+          <div class="cell sci-only"><span class="alt">sin⁻¹</span><button class="key fn" data-insert="sin(" data-inv="asin(">sin</button></div>
+          <div class="cell sci-only"><span class="alt">cos⁻¹</span><button class="key fn" data-insert="cos(" data-inv="acos(">cos</button></div>
+          <div class="cell sci-only"><span class="alt">tan⁻¹</span><button class="key fn" data-insert="tan(" data-inv="atan(">tan</button></div>
+
+          <div class="cell sci-only"><span class="alt"></span><button class="key fn" data-insert="^2">x²</button></div>
+          <div class="cell sci-only"><span class="alt"></span><button class="key fn" data-insert="^">xʸ</button></div>
+          <div class="cell sci-only"><span class="alt"></span><button class="key fn" data-insert="√(">√</button></div>
+          <div class="cell sci-only"><span class="alt">eˣ</span><button class="key fn" data-insert="ln(" data-inv="e^(">ln</button></div>
+          <div class="cell sci-only"><span class="alt">10ˣ</span><button class="key fn" data-insert="log(" data-inv="10^(">log</button></div>
+
+          <div class="cell sci-only"><span class="alt"></span><button class="key fn" data-insert="(">(</button></div>
+          <div class="cell sci-only"><span class="alt"></span><button class="key fn" data-insert=")">)</button></div>
+          <div class="cell sci-only"><span class="alt"></span><button class="key fn" data-insert="!">n!</button></div>
+          <div class="cell sci-only"><span class="alt"></span><button class="key fn" data-insert="π">π</button></div>
+          <div class="cell sci-only"><span class="alt"></span><button class="key fn" data-insert="e">e</button></div>
+
+          <div class="cell"><button class="key num" data-insert="7">7</button></div>
+          <div class="cell"><button class="key num" data-insert="8">8</button></div>
+          <div class="cell"><button class="key num" data-insert="9">9</button></div>
+          <div class="cell"><button class="key clr" data-action="back">DEL</button></div>
+          <div class="cell"><button class="key clr" data-action="clear">AC</button></div>
+
+          <div class="cell"><button class="key num" data-insert="4">4</button></div>
+          <div class="cell"><button class="key num" data-insert="5">5</button></div>
+          <div class="cell"><button class="key num" data-insert="6">6</button></div>
+          <div class="cell"><button class="key num" data-insert="×">×</button></div>
+          <div class="cell"><button class="key num" data-insert="÷">÷</button></div>
+
+          <div class="cell"><button class="key num" data-insert="1">1</button></div>
+          <div class="cell"><button class="key num" data-insert="2">2</button></div>
+          <div class="cell"><button class="key num" data-insert="3">3</button></div>
+          <div class="cell"><button class="key num" data-insert="+">+</button></div>
+          <div class="cell"><button class="key num" data-insert="−">−</button></div>
+
+          <div class="cell"><button class="key num" data-insert="0">0</button></div>
+          <div class="cell"><button class="key num" data-insert=".">.</button></div>
+          <div class="cell sci-only"><button class="key num" data-insert="E" data-inv="%" data-alt="%" style="font-size:1rem">EXP</button></div>
+          <div class="cell simple-only"><button class="key num" data-insert="√(">√</button></div>
+          <div class="cell"><button class="key num" data-insert="Ans" style="font-size:1rem">Ans</button></div>
+          <div class="cell"><button class="key num" data-action="equals">=</button></div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- Μενού επιλογής (toast) -->
+  <div id="menu-overlay" class="overlay"></div>
+  <div id="toast-menu" class="toast-menu" role="menu" aria-hidden="true">
+    <div class="menu-title">Επίλεξε εργαλείο</div>
+    <button class="menu-item" data-view="calc" role="menuitem">
+      <span>🧮</span><span>Calculator</span><span class="check">✓</span>
+    </button>
+    <button class="menu-item" data-view="timer" role="menuitem">
+      <span>⏱️</span><span>Timer</span><span class="check">✓</span>
+    </button>
+  </div>
 
   <script>
     // Δυναμικό PWA Manifest
     const manifest = {
-      name: "Απλό Χρονόμετρο",
-      short_name: "Χρονόμετρο",
+      name: "TimeCalc",
+      short_name: "TimeCalc",
       start_url: location.href,
       display: "standalone",
       background_color: "#121212",
@@ -115,7 +697,63 @@
     link.href = 'data:application/manifest+json,' + encodeURIComponent(JSON.stringify(manifest));
     document.head.appendChild(link);
 
+    // ===================================================================
+    // Εναλλαγή εργαλείου μέσω μενού (toast)
+    // ===================================================================
+    const appTitle = document.getElementById('app-title');
+    const btnMenu = document.getElementById('btn-menu');
+    const menuOverlay = document.getElementById('menu-overlay');
+    const toastMenu = document.getElementById('toast-menu');
+    const views = {
+      timer: { el: document.getElementById('view-timer'), title: 'Χρονόμετρο' },
+      calc:  { el: document.getElementById('view-calc'),  title: 'Κομπιουτεράκι' }
+    };
+    let currentView = 'timer';
+
+    function openMenu() {
+      menuOverlay.classList.add('open');
+      toastMenu.classList.add('open');
+      toastMenu.setAttribute('aria-hidden', 'false');
+    }
+    function closeMenu() {
+      menuOverlay.classList.remove('open');
+      toastMenu.classList.remove('open');
+      toastMenu.setAttribute('aria-hidden', 'true');
+    }
+    function showView(name) {
+      if (!views[name]) {
+        console.warn('Άγνωστη οθόνη:', name);
+        name = 'timer';
+      }
+      currentView = name;
+      for (const key of Object.keys(views)) {
+        views[key].el.classList.toggle('active', key === name);
+      }
+      appTitle.textContent = views[name].title;
+      document.title = 'TimeCalc · ' + views[name].title;
+      toastMenu.querySelectorAll('.menu-item').forEach((item) => {
+        item.classList.toggle('active', item.dataset.view === name);
+      });
+      // Η τελευταία επιλογή θυμάται. Το localStorage μπορεί να λείπει (ιδιωτική περιήγηση).
+      try { localStorage.setItem('mytimer.view', name); } catch (err) { console.warn('localStorage:', err.message); }
+    }
+
+    btnMenu.addEventListener('click', openMenu);
+    menuOverlay.addEventListener('click', closeMenu);
+    toastMenu.querySelectorAll('.menu-item').forEach((item) => {
+      item.addEventListener('click', () => {
+        showView(item.dataset.view);
+        closeMenu();
+      });
+    });
+
+    let savedView = 'timer';
+    try { savedView = localStorage.getItem('mytimer.view') || 'timer'; } catch (err) { console.warn('localStorage:', err.message); }
+    showView(savedView);
+
+    // ===================================================================
     // Wake Lock API (κρατάει την οθόνη ανοιχτή όσο μετράει)
+    // ===================================================================
     let wakeLock = null;
     async function requestWakeLock() {
       if (!('wakeLock' in navigator)) return;
@@ -136,7 +774,9 @@
       }
     }
 
-    // Λογική Χρονομέτρου
+    // ===================================================================
+    // Λογική Χρονομέτρου (αμετάβλητη)
+    // ===================================================================
     const display = document.getElementById('display');
     const btnStart = document.getElementById('btn-start');
     const btnStop = document.getElementById('btn-stop');
@@ -156,49 +796,512 @@
       return `${pad(minutes)}:${pad(seconds)}.${pad(centiseconds)}`;
     }
 
+    // --- Γύροι (laps) ---
+    const viewTimer = document.getElementById('view-timer');
+    const lapsTotal = document.getElementById('laps-total');
+    const lapsCurrent = document.getElementById('laps-current');
+    const lapsList = document.getElementById('laps-list');
+    const lapsCount = document.getElementById('laps-count');
+    const btnLap = document.getElementById('btn-lap');
+    const btnLapsToggle = document.getElementById('btn-laps-toggle');
+    const lapsToggleLabel = document.getElementById('laps-toggle-label');
+    let laps = []; // συνολικός χρόνος τη στιγμή κάθε γύρου, σε ms
+
+    function lastLapMark() {
+      return laps.length ? laps[laps.length - 1] : 0;
+    }
+
+    function renderClock() {
+      display.textContent = formatTime(elapsedTime);
+      lapsTotal.textContent = formatTime(elapsedTime);
+      lapsCurrent.textContent = `Γύρος ${laps.length + 1} · ${formatTime(elapsedTime - lastLapMark())}`;
+    }
+
+    function renderLaps() {
+      lapsCount.textContent = laps.length ? `(${laps.length})` : '';
+      lapsList.replaceChildren();
+      if (laps.length === 0) {
+        const li = document.createElement('li');
+        li.className = 'laps-empty';
+        li.textContent = 'Πάτα Lap όσο μετράει ο χρόνος.';
+        lapsList.appendChild(li);
+        return;
+      }
+      const splits = laps.map((t, i) => t - (i ? laps[i - 1] : 0));
+      // Ταχύτερος/αργότερος σημαίνονται μόνο όταν υπάρχουν τουλάχιστον 2 γύροι.
+      const best = laps.length > 1 ? Math.min(...splits) : null;
+      const worst = laps.length > 1 ? Math.max(...splits) : null;
+      for (let i = laps.length - 1; i >= 0; i--) {
+        const li = document.createElement('li');
+        if (splits[i] === best) li.classList.add('best');
+        else if (splits[i] === worst) li.classList.add('worst');
+        const cells = [`Γύρος ${i + 1}`, formatTime(splits[i]), formatTime(laps[i])];
+        for (const text of cells) {
+          const span = document.createElement('span');
+          span.textContent = text;
+          li.appendChild(span);
+        }
+        lapsList.appendChild(li);
+      }
+    }
+
+    function syncButtons() {
+      btnStart.disabled = isRunning;
+      btnStop.disabled = !isRunning;
+      btnReset.disabled = !isRunning && elapsedTime === 0;
+      btnLap.disabled = !isRunning;
+      lapsToggleLabel.textContent = isRunning ? 'Stop' : 'Start';
+      btnLapsToggle.classList.toggle('start', !isRunning);
+      btnLapsToggle.classList.toggle('stop', isRunning);
+      viewTimer.classList.toggle('running', isRunning); // ανάβει την ένδειξη RUN στην LCD
+    }
+
     function tick() {
       if (!isRunning) return;
       elapsedTime = performance.now() - startTime;
-      display.textContent = formatTime(elapsedTime);
+      renderClock();
       timerId = requestAnimationFrame(tick);
     }
 
-    btnStart.addEventListener('click', () => {
+    function startTimer() {
       if (isRunning) return;
       isRunning = true;
       startTime = performance.now() - elapsedTime;
       tick();
       requestWakeLock();
-      btnStart.disabled = true;
-      btnStop.disabled = false;
-      btnReset.disabled = false;
-    });
+      syncButtons();
+    }
 
-    btnStop.addEventListener('click', () => {
+    function stopTimer() {
       if (!isRunning) return;
       isRunning = false;
       cancelAnimationFrame(timerId);
       releaseWakeLock();
-      btnStart.disabled = false;
-      btnStop.disabled = true;
-    });
+      syncButtons();
+    }
 
-    btnReset.addEventListener('click', () => {
+    function resetTimer() {
       isRunning = false;
       cancelAnimationFrame(timerId);
       releaseWakeLock();
       elapsedTime = 0;
-      display.textContent = '00:00.00';
-      btnStart.disabled = false;
-      btnStop.disabled = true;
-      btnReset.disabled = true;
-    });
+      laps = [];
+      renderClock();
+      renderLaps();
+      syncButtons();
+    }
+
+    function recordLap() {
+      if (!isRunning) return;
+      elapsedTime = performance.now() - startTime;
+      laps.push(elapsedTime);
+      renderClock();
+      renderLaps();
+    }
+
+    btnStart.addEventListener('click', startTimer);
+    btnStop.addEventListener('click', stopTimer);
+    btnReset.addEventListener('click', resetTimer);
+    btnLap.addEventListener('click', recordLap);
+    btnLapsToggle.addEventListener('click', () => (isRunning ? stopTimer() : startTimer()));
+    document.getElementById('btn-laps-open').addEventListener('click', () => viewTimer.classList.add('show-laps'));
+    document.getElementById('btn-laps-back').addEventListener('click', () => viewTimer.classList.remove('show-laps'));
+
+    renderLaps();
+    syncButtons();
 
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'visible' && isRunning) {
         requestWakeLock();
       }
     });
+
+    // ===================================================================
+    // ENGINE START — υπολογισμός παράστασης (χωρίς eval)
+    // Καθαρές συναρτήσεις: δεν αγγίζουν το DOM, ώστε να ελέγχονται με node.
+    // ===================================================================
+    const CalcEngine = (() => {
+      const FUNCS = ['asin', 'acos', 'atan', 'sin', 'cos', 'tan', 'ln', 'log', 'sqrt'];
+      // Σφάλματα μαθηματικά (Math ERROR). Όλα τα υπόλοιπα είναι συντακτικά (Syntax ERROR).
+      const mathError = (msg) => Object.assign(new Error(msg), { kind: 'math' });
+      // Τα μακρύτερα πρώτα, ώστε το «asin» να μη διαβαστεί ως «a» + «sin».
+      const WORDS = [...FUNCS, 'Ans', 'pi', 'e'].sort((a, b) => b.length - a.length);
+
+      // Διαβάζει τον εκθέτη μετά το E: προαιρετικό πρόσημο και τουλάχιστον ένα ψηφίο.
+      function readExponent(src, k) {
+        let sign = '';
+        if (src[k] === '-' || src[k] === '−') { sign = '-'; k++; }
+        else if (src[k] === '+') { k++; }
+        let j = k;
+        while (j < src.length && /[0-9]/.test(src[j])) j++;
+        if (j === k) throw new Error('Λείπει ο εκθέτης μετά το E');
+        return { exp: sign + src.slice(k, j), next: j };
+      }
+
+      function tokenize(src) {
+        const tokens = [];
+        let i = 0;
+        while (i < src.length) {
+          const ch = src[i];
+          if (ch === ' ') { i++; continue; }
+          if (/[0-9.]/.test(ch)) {
+            let j = i;
+            while (j < src.length && /[0-9.]/.test(src[j])) j++;
+            const text = src.slice(i, j);
+            if ((text.match(/\./g) || []).length > 1 || text === '.') throw new Error('Λάθος αριθμός');
+            // EXP: «3E5» = 3×10⁵. Ο εκθέτης ανήκει στον αριθμό, όπως στα Casio.
+            if (src[j] === 'E') {
+              const ex = readExponent(src, j + 1);
+              tokens.push({ type: 'num', value: parseFloat(text + 'e' + ex.exp) });
+              i = ex.next;
+            } else {
+              tokens.push({ type: 'num', value: parseFloat(text) });
+              i = j;
+            }
+            continue;
+          }
+          // EXP χωρίς αριθμό μπροστά: «E3» = 10³ (και «πE3» = π×10³ με σιωπηρό πολλαπλασιασμό).
+          if (ch === 'E') {
+            const ex = readExponent(src, i + 1);
+            tokens.push({ type: 'num', value: parseFloat('1e' + ex.exp) });
+            i = ex.next;
+            continue;
+          }
+          if (ch === '√') { tokens.push({ type: 'func', value: 'sqrt' }); i++; continue; }
+          if (ch === 'π') { tokens.push({ type: 'num', value: Math.PI }); i++; continue; }
+          if ('+-−*×/÷^!%()'.includes(ch)) {
+            const map = { '−': '-', '×': '*', '÷': '/' };
+            tokens.push({ type: 'op', value: map[ch] || ch });
+            i++;
+            continue;
+          }
+          if (/[a-zA-Z]/.test(ch)) {
+            // Αναγνώριση ονομάτων ένα-ένα, όχι ολόκληρης λέξης: αλλιώς το «ee» ή «eAns»
+            // διαβαζόταν ως άγνωστη λέξη και έβγαζε Syntax ERROR (διορθώθηκε 10/12/2026).
+            const word = WORDS.find((w) => src.startsWith(w, i));
+            if (!word) throw new Error('Άγνωστο σύμβολο: ' + ch);
+            if (FUNCS.includes(word)) tokens.push({ type: 'func', value: word });
+            else if (word === 'Ans') tokens.push({ type: 'ans' });
+            else if (word === 'e') tokens.push({ type: 'num', value: Math.E });
+            else tokens.push({ type: 'num', value: Math.PI }); // 'pi'
+            i += word.length;
+            continue;
+          }
+          throw new Error('Άγνωστο σύμβολο: ' + ch);
+        }
+        return tokens;
+      }
+
+      function factorial(n) {
+        if (n < 0 || !Number.isInteger(n)) throw mathError('n! μόνο για φυσικούς');
+        if (n > 170) return Infinity;
+        let r = 1;
+        for (let k = 2; k <= n; k++) r *= k;
+        return r;
+      }
+
+      // Αναδρομική κατάβαση. Γραμματική:
+      //   expr    = term (('+'|'-') term)*
+      //   term    = unary (('*'|'/') unary | <σιωπηρός πολλαπλασιασμός> unary)*
+      //   unary   = ('-'|'+') unary | power
+      //   power   = postfix ('^' unary)?        (δεξιά προσεταιριστικό, -2^2 = -4)
+      //   postfix = primary ('!' | '%')*
+      //   primary = num | Ans | func primary | '(' expr ')'
+      function evaluate(src, opts) {
+        const angle = (opts && opts.angle) || 'DEG';
+        const ans = (opts && typeof opts.ans === 'number') ? opts.ans : 0;
+        const tokens = tokenize(src);
+        if (tokens.length === 0) throw new Error('Κενή παράσταση');
+        let pos = 0;
+
+        const peek = () => tokens[pos];
+        const isOp = (t, v) => t && t.type === 'op' && t.value === v;
+        const toRad = (x) => angle === 'DEG' ? x * Math.PI / 180 : x;
+        const fromRad = (x) => angle === 'DEG' ? x * 180 / Math.PI : x;
+        // Το sin(180°) βγαίνει 1.2e-16 λόγω στρογγυλοποίησης του π. Το μηδενίζουμε μόνο στις τριγωνομετρικές.
+        const snap = (x) => Math.abs(x) < 1e-12 ? 0 : x;
+
+        function applyFunc(name, x) {
+          switch (name) {
+            case 'sin': return snap(Math.sin(toRad(x)));
+            case 'cos': return snap(Math.cos(toRad(x)));
+            case 'tan': {
+              const c = snap(Math.cos(toRad(x)));
+              if (c === 0) throw mathError('tan: μη ορισμένη');
+              return snap(Math.sin(toRad(x)) / c);
+            }
+            case 'asin': if (x < -1 || x > 1) throw mathError('Εκτός πεδίου'); return fromRad(Math.asin(x));
+            case 'acos': if (x < -1 || x > 1) throw mathError('Εκτός πεδίου'); return fromRad(Math.acos(x));
+            case 'atan': return fromRad(Math.atan(x));
+            case 'ln':   if (x <= 0) throw mathError('Εκτός πεδίου'); return Math.log(x);
+            case 'log':  if (x <= 0) throw mathError('Εκτός πεδίου'); return Math.log10(x);
+            case 'sqrt': if (x < 0) throw mathError('Εκτός πεδίου'); return Math.sqrt(x);
+          }
+          throw new Error('Άγνωστη συνάρτηση: ' + name);
+        }
+
+        function startsPrimary(t) {
+          return t && (t.type === 'num' || t.type === 'ans' || t.type === 'func' || isOp(t, '('));
+        }
+
+        function parseExpr() {
+          let v = parseTerm();
+          while (isOp(peek(), '+') || isOp(peek(), '-')) {
+            const op = tokens[pos++].value;
+            const r = parseTerm();
+            v = op === '+' ? v + r : v - r;
+          }
+          return v;
+        }
+        function parseTerm() {
+          let v = parseUnary();
+          for (;;) {
+            const t = peek();
+            if (isOp(t, '*') || isOp(t, '/')) {
+              pos++;
+              const r = parseUnary();
+              if (t.value === '/') {
+                if (r === 0) throw mathError('Διαίρεση με 0');
+                v = v / r;
+              } else {
+                v = v * r;
+              }
+            } else if (startsPrimary(t)) {
+              v = v * parseUnary(); // 2π, 3(4), 2sin(30)
+            } else {
+              return v;
+            }
+          }
+        }
+        function parseUnary() {
+          if (isOp(peek(), '-')) { pos++; return -parseUnary(); }
+          if (isOp(peek(), '+')) { pos++; return parseUnary(); }
+          return parsePower();
+        }
+        function parsePower() {
+          const base = parsePostfix();
+          if (isOp(peek(), '^')) {
+            pos++;
+            return Math.pow(base, parseUnary());
+          }
+          return base;
+        }
+        function parsePostfix() {
+          let v = parsePrimary();
+          for (;;) {
+            if (isOp(peek(), '!')) { pos++; v = factorial(v); }
+            else if (isOp(peek(), '%')) { pos++; v = v / 100; }
+            else return v;
+          }
+        }
+        function parsePrimary() {
+          const t = peek();
+          if (!t) throw new Error('Ελλιπής παράσταση');
+          if (t.type === 'num') { pos++; return t.value; }
+          if (t.type === 'ans') { pos++; return ans; }
+          if (t.type === 'func') { pos++; return applyFunc(t.value, parsePostfix()); }
+          if (isOp(t, '(')) {
+            pos++;
+            const v = parseExpr();
+            // Οι παρενθέσεις που λείπουν στο τέλος κλείνουν αυτόματα.
+            if (isOp(peek(), ')')) pos++;
+            else if (peek()) throw new Error('Λείπει )');
+            return v;
+          }
+          throw new Error('Μη αναμενόμενο: ' + (t.value || t.type));
+        }
+
+        const result = parseExpr();
+        if (pos < tokens.length) throw new Error('Μη αναμενόμενο: ' + (tokens[pos].value || tokens[pos].type));
+        if (Number.isNaN(result)) throw mathError('Μη ορισμένο');
+        return result;
+      }
+
+      function format(x) {
+        if (!Number.isFinite(x)) return x > 0 ? '∞' : '−∞';
+        if (x === 0) return '0';
+        const ax = Math.abs(x);
+        let s;
+        if (ax >= 1e12 || ax < 1e-9) {
+          s = x.toExponential(8).replace(/\.?0+e/, 'e').replace('e+', 'e');
+        } else {
+          s = String(parseFloat(x.toPrecision(12)));
+        }
+        return s.replace('-', '−');
+      }
+
+      return { evaluate, format, tokenize };
+    })();
+    // ENGINE END
+
+    // ===================================================================
+    // Διεπαφή κομπιουτεράκι
+    // ===================================================================
+    const calcExpr = document.getElementById('calc-expr');
+    const calcResult = document.getElementById('calc-result');
+    const calcExp = document.getElementById('calc-exp');
+    const calcError = document.getElementById('calc-error');
+    const lcd = document.getElementById('lcd');
+    const indShift = document.getElementById('ind-shift');
+    const indAngle = document.getElementById('ind-angle');
+    const calcKeys = document.getElementById('calc-keys');
+
+    let expr = '';
+    let lastAns = 0;
+    let angleMode = 'DEG';
+    let invMode = false;
+    let justEvaluated = false;
+
+    try {
+      const savedAngle = localStorage.getItem('mytimer.angle');
+      if (savedAngle === 'RAD' || savedAngle === 'DEG') angleMode = savedAngle;
+    } catch (err) { console.warn('localStorage:', err.message); }
+
+    // --- Simple / Scientific ---
+    const lcdMain = document.getElementById('lcd-main');
+    const viewCalc = document.getElementById('view-calc');
+    const brandSub = document.getElementById('brand-sub');
+    let calcSimple = false;
+
+    function setCalcMode(simple) {
+      calcSimple = simple;
+      viewCalc.classList.toggle('simple', simple);
+      brandSub.textContent = simple ? 'SIMPLE' : 'SCIENTIFIC';
+      // Στο Simple το SHIFT δεν φαίνεται, άρα δεν πρέπει να μείνει ενεργό «κρυφά».
+      if (simple && invMode) setInv(false);
+      try { localStorage.setItem('mytimer.calcMode', simple ? 'simple' : 'sci'); } catch (err) { console.warn('localStorage:', err.message); }
+    }
+
+    document.getElementById('calc-mode-switch').addEventListener('click', () => setCalcMode(!calcSimple));
+
+    // Γράφει έναν αριθμό στα ψηφία 7 τμημάτων. Η DSEG7 δεν έχει '−', 'e' ή '∞',
+    // γι' αυτό ο εκθέτης πάει χωριστά (×10ⁿ) και το άπειρο γίνεται Math ERROR.
+    function showNumber(value, isPreview) {
+      lcd.classList.remove('has-error');
+      calcResult.classList.toggle('preview', isPreview);
+      if (!Number.isFinite(value)) { showError('math'); return; }
+      const text = CalcEngine.format(value).replace(/−/g, '-');
+      const [mantissa, exponent] = text.split('e');
+      calcResult.textContent = mantissa;
+      calcExp.textContent = exponent || '';
+      calcExp.style.opacity = isPreview ? '0.4' : '1';
+      lcdMain.classList.toggle('has-exp', Boolean(exponent));
+    }
+
+    function showError(kind) {
+      lcd.classList.add('has-error');
+      calcError.textContent = kind === 'math' ? 'Math ERROR' : 'Syntax ERROR';
+    }
+
+    function renderIndicators() {
+      indShift.classList.toggle('off', !invMode);
+      indAngle.textContent = angleMode === 'DEG' ? 'D' : 'R';
+    }
+
+    function renderCalc(keepResult) {
+      calcExpr.textContent = expr;
+      renderIndicators();
+      if (keepResult) return;
+      // Ζωντανή προεπισκόπηση, αχνή. Τα σφάλματα κατά την πληκτρολόγηση δεν δείχνονται.
+      if (!expr) { showNumber(0, false); return; }
+      try {
+        showNumber(CalcEngine.evaluate(expr, { angle: angleMode, ans: lastAns }), true);
+      } catch (err) {
+        lcd.classList.remove('has-error');
+        calcResult.textContent = '';
+        calcExp.textContent = '';
+      }
+    }
+
+    // Μετά το '=' αυτά συνεχίζουν με το αποτέλεσμα (Ans). Το E: «Ans E3» = Ans×10³.
+    const OPERATORS = ['+', '−', '×', '÷', '^', '^2', '!', '%', 'E'];
+
+    function insert(text) {
+      if (justEvaluated) {
+        // Μετά το '=': τελεστής συνεχίζει με το αποτέλεσμα, οτιδήποτε άλλο ξεκινά νέα πράξη.
+        expr = OPERATORS.includes(text) ? 'Ans' : '';
+        justEvaluated = false;
+      }
+      expr += text;
+      renderCalc();
+    }
+
+    function backspace() {
+      if (justEvaluated) { justEvaluated = false; }
+      const m = expr.match(/(asin\(|acos\(|atan\(|sin\(|cos\(|tan\(|ln\(|log\(|√\(|Ans)$/);
+      expr = m ? expr.slice(0, -m[0].length) : expr.slice(0, -1);
+      renderCalc();
+    }
+
+    function clearAll() {
+      expr = '';
+      justEvaluated = false;
+      renderCalc();
+    }
+
+    function equals() {
+      if (!expr) return;
+      try {
+        const v = CalcEngine.evaluate(expr, { angle: angleMode, ans: lastAns });
+        if (!Number.isFinite(v)) throw Object.assign(new Error('Υπερχείλιση'), { kind: 'math' });
+        lastAns = v;
+        showNumber(v, false);
+        justEvaluated = true;
+        renderCalc(true);
+      } catch (err) {
+        // Η λεπτομέρεια μένει στην κονσόλα. Η οθόνη δείχνει Math/Syntax ERROR όπως τα κλασικά.
+        console.info('Υπολογισμός:', err.message);
+        showError(err.kind);
+      }
+    }
+
+    function setInv(on) {
+      invMode = on;
+      calcKeys.querySelector('[data-action="inv"]').classList.toggle('on', on);
+      renderIndicators();
+    }
+
+    calcKeys.addEventListener('click', (ev) => {
+      const key = ev.target.closest('.key');
+      if (!key) return;
+      const action = key.dataset.action;
+      if (action === 'clear') return clearAll();
+      if (action === 'back') return backspace();
+      if (action === 'equals') return equals();
+      if (action === 'inv') return setInv(!invMode);
+      if (action === 'angle') {
+        angleMode = angleMode === 'DEG' ? 'RAD' : 'DEG';
+        try { localStorage.setItem('mytimer.angle', angleMode); } catch (err) { console.warn('localStorage:', err.message); }
+        return renderCalc(justEvaluated ? true : undefined);
+      }
+      if (key.dataset.insert !== undefined) {
+        const text = (invMode && key.dataset.inv) ? key.dataset.inv : key.dataset.insert;
+        insert(text);
+        // Το INV ισχύει για ένα πάτημα, όπως στα κανονικά κομπιουτεράκια.
+        if (invMode && key.dataset.inv) setInv(false);
+        return;
+      }
+      console.warn('Πλήκτρο χωρίς ενέργεια:', key.textContent);
+    });
+
+    // Πληκτρολόγιο υπολογιστή (μόνο όταν φαίνεται το κομπιουτεράκι)
+    document.addEventListener('keydown', (ev) => {
+      if (currentView !== 'calc' || ev.ctrlKey || ev.metaKey || ev.altKey) return;
+      const k = ev.key;
+      const map = { '*': '×', '/': '÷', '-': '−', '+': '+', '^': '^', '!': '!', '%': '%', '(': '(', ')': ')', '.': '.', ',': '.', 'E': 'E' };
+      if (/^[0-9]$/.test(k)) insert(k);
+      else if (map[k]) insert(map[k]);
+      else if (k === 'Enter' || k === '=') equals();
+      else if (k === 'Backspace') backspace();
+      else if (k === 'Escape') clearAll();
+      else return;
+      ev.preventDefault();
+    });
+
+    let savedCalcMode = 'sci';
+    try { savedCalcMode = localStorage.getItem('mytimer.calcMode') || 'sci'; } catch (err) { console.warn('localStorage:', err.message); }
+    setCalcMode(savedCalcMode === 'simple');
+    renderCalc();
   </script>
 </body>
 </html>
