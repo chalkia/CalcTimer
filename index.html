@@ -30,13 +30,15 @@
       overflow: hidden;
     }
     button { font-family: inherit; } /* τα κουμπιά δεν κληρονομούν γραμματοσειρά από μόνα τους */
+    /* Όλη η οθόνη, και σε tablet. Παλιά υπήρχε όριο 480px και στο tablet έμενε στενή στήλη. */
     .app {
       display: flex;
       flex-direction: column;
       height: 100dvh;
-      max-width: 480px;
-      margin: 0 auto;
     }
+    /* Τα μεγέθη (rem) μεγαλώνουν με την οθόνη: κινητό 16px όπως πριν, tablet έως 26px.
+       Λογαριάζεται και το ύψος, ώστε στο πλαγιαστό tablet να χωράνε όλα κάθετα. */
+    html { font-size: clamp(16px, min(100vw / 25, 100dvh / 40), 26px); }
 
     /* ---------- Πάνω μπάρα ---------- */
     .topbar {
@@ -78,11 +80,12 @@
       opacity: 1;
       pointer-events: auto;
     }
+    /* Το μενού κατεβαίνει από πάνω, κάτω από το κουμπί «Μενού» που το ανοίγει */
     .toast-menu {
       position: fixed;
       left: 50%;
-      bottom: calc(1.2rem + env(safe-area-inset-bottom));
-      transform: translate(-50%, 140%);
+      top: calc(3.6rem + env(safe-area-inset-top));
+      transform: translate(-50%, calc(-100% - 5rem));
       width: calc(100% - 2rem);
       max-width: 420px;
       background: #1f1f1f;
@@ -115,6 +118,47 @@
     .menu-item:active { background: #2c2c2c; }
     .menu-item.active { background: #2e3b2f; }
     .menu-item .check { margin-left: auto; color: #66bb6a; visibility: hidden; }
+    .menu-sep { height: 1px; background: #2e2e2e; margin: 0.35rem 0.6rem; }
+
+    /* ---------- Παράθυρο Info ---------- */
+    .info-dialog {
+      position: fixed;
+      left: 50%;
+      top: 50%;
+      transform: translate(-50%, -50%) scale(0.92);
+      width: calc(100% - 2.5rem);
+      max-width: 380px;
+      background: #1f1f1f;
+      border-radius: 20px;
+      padding: 1.6rem 1.4rem 1.2rem;
+      text-align: center;
+      box-shadow: 0 12px 40px rgba(0, 0, 0, 0.7);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s, transform 0.2s;
+      z-index: 12;
+      user-select: text;
+    }
+    .info-dialog.open {
+      opacity: 1;
+      pointer-events: auto;
+      transform: translate(-50%, -50%) scale(1);
+    }
+    .info-dialog img { display: block; margin: 0 auto 0.6rem; }
+    .info-dialog h2 { font-size: 1.4rem; margin-bottom: 0.3rem; }
+    .info-dialog p { line-height: 1.5; color: #e0e0e0; margin-bottom: 1rem; }
+    .info-dialog .info-sub { font-size: 0.85rem; color: #9e9e9e; }
+    .info-close {
+      background: #2e7d32;
+      color: #fff;
+      border: none;
+      border-radius: 12px;
+      padding: 0.7rem 1.6rem;
+      font-size: 1rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .info-close:active { transform: scale(0.96); }
     .menu-item.active .check { visibility: visible; }
 
     /* ---------- Οθόνες ---------- */
@@ -210,7 +254,9 @@
       cursor: pointer;
     }
     .link-btn:active { opacity: 0.6; }
-    #btn-laps-open { align-self: center; margin-top: auto; }
+    /* Πρώτη οθόνη: τα πλήκτρα χαμηλά, ώστε τα δάχτυλα να μην κρύβουν την οθόνη πριν το START/STOP */
+    #timer-main .controls { margin-top: auto; }
+    #btn-laps-open { align-self: center; }
     .laps-head { margin-bottom: -0.6rem; }
     /* Η λίστα γύρων μοιάζει με δεύτερη οθόνη LCD */
     .laps-list-bezel {
@@ -415,7 +461,7 @@
     #view-calc.simple .sci-only,
     #view-calc:not(.simple) .simple-only { display: none; }
     #view-calc.simple .lcd-ind { visibility: hidden; }
-    #view-calc.simple .calc-keys { grid-template-rows: repeat(4, minmax(0, 1fr)); row-gap: 0.7rem; }
+    #view-calc.simple .calc-keys { grid-template-rows: repeat(4, minmax(0, 1fr)); row-gap: 1rem; }
     #view-calc.simple .key.num { font-size: 1.8rem; }
     #view-calc.simple .key.clr { font-size: 1.3rem; }
 
@@ -424,8 +470,10 @@
       display: grid;
       grid-template-columns: repeat(5, 1fr);
       grid-template-rows: repeat(3, minmax(0, 1fr)) repeat(4, minmax(0, 1.2fr));
-      column-gap: 0.55rem;
-      row-gap: 0.25rem;
+      /* Μεγαλύτερα κενά: τα πλήκτρα μικραίνουν και «αναπνέουν» */
+      column-gap: 0.9rem;
+      row-gap: 0.6rem;
+      padding: 0.2rem 0.3rem 0;
       min-height: 0;
     }
     .cell {
@@ -455,8 +503,9 @@
       background: linear-gradient(180deg, #4a4a4f, #333337);
       box-shadow: 0 3px 0 #111, inset 0 1px 0 rgba(255,255,255,0.15);
       font-size: 0.92rem;
-      border-radius: 40% / 50%;
+      border-radius: 11px; /* τετράγωνα με στρογγυλεμένες γωνίες, όπως στο χρονόμετρο */
     }
+    .key.fn.sign { font-size: 1.35rem; } /* το ± βγαίνει μικρό στο κανονικό μέγεθος */
     .key.num {
       background: linear-gradient(180deg, #3d3d42, #27272b);
       box-shadow: 0 4px 0 #0c0c0c, inset 0 1px 0 rgba(255,255,255,0.15);
@@ -487,6 +536,23 @@
     .key:active {
       transform: translateY(3px);
       box-shadow: 0 1px 0 #0c0c0c;
+    }
+
+    /* ---------- Πλαγιαστό tablet ---------- */
+    /* Σε χαμηλή και φαρδιά οθόνη δεν χωράνε 7 σειρές πλήκτρων κάτω από την οθόνη LCD:
+       το κομπιουτεράκι γίνεται δύο στήλες (οθόνη αριστερά, πλήκτρα δεξιά). */
+    @media (orientation: landscape) and (min-width: 700px) {
+      #view-calc .device {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr);
+        grid-template-rows: auto minmax(0, 1fr);
+        column-gap: 1.2rem;
+      }
+      #view-calc .brand-row { grid-column: 1; grid-row: 1; }
+      #view-calc .lcd-bezel { grid-column: 1; grid-row: 2; align-self: start; }
+      #view-calc .calc-keys { grid-column: 2; grid-row: 1 / span 2; }
+      /* Χρονόμετρο: φαρδιά πλήκτρα αντί για τετράγωνα, για να μένει χώρος για οθόνη και «ΓΥΡΟΙ» */
+      #timer-main .btn { aspect-ratio: 2.4 / 1; }
     }
   </style>
 </head>
@@ -616,8 +682,8 @@
           <div class="cell sci-only"><span class="alt"></span><button class="key fn" data-insert="(">(</button></div>
           <div class="cell sci-only"><span class="alt"></span><button class="key fn" data-insert=")">)</button></div>
           <div class="cell sci-only"><span class="alt"></span><button class="key fn" data-insert="!">n!</button></div>
-          <div class="cell sci-only"><span class="alt"></span><button class="key fn" data-insert="π">π</button></div>
-          <div class="cell sci-only"><span class="alt"></span><button class="key fn" data-insert="e">e</button></div>
+          <div class="cell sci-only"><span class="alt">e</span><button class="key fn" data-insert="π" data-inv="e">π</button></div>
+          <div class="cell sci-only"><span class="alt"></span><button class="key fn sign" data-action="sign" aria-label="Αλλαγή προσήμου">±</button></div>
 
           <div class="cell"><button class="key num" data-insert="7">7</button></div>
           <div class="cell"><button class="key num" data-insert="8">8</button></div>
@@ -658,6 +724,19 @@
     <button class="menu-item" data-view="timer" role="menuitem">
       <span>⏱️</span><span>Timer</span><span class="check">✓</span>
     </button>
+    <div class="menu-sep"></div>
+    <button id="menu-info" class="menu-item" role="menuitem">
+      <span>ℹ️</span><span>Info</span>
+    </button>
+  </div>
+
+  <!-- Πληροφορίες εφαρμογής -->
+  <div id="info-dialog" class="info-dialog" role="dialog" aria-modal="true" aria-labelledby="info-title" aria-hidden="true">
+    <img src="icon.svg" alt="" width="72" height="72">
+    <h2 id="info-title">Time&amp;Calc</h2>
+    <p class="info-sub">Χρονόμετρο με γύρους · Κομπιουτεράκι απλό και επιστημονικό</p>
+    <p>Η εφαρμογή φτιάχτηκε με τη βοήθεια AI από τον <b>Κωστή Χαλκιαδάκη</b>, υπεύθυνο του ΕΚΦΕ Ρεθύμνου, τον Δεκέμβριο του 2026.</p>
+    <button id="info-close" class="info-close">Κλείσιμο</button>
   </div>
 
   <script>
@@ -720,12 +799,35 @@
 
     btnMenu.addEventListener('click', openMenu);
     menuOverlay.addEventListener('click', closeMenu);
-    toastMenu.querySelectorAll('.menu-item').forEach((item) => {
+    // Μόνο τα στοιχεία με data-view αλλάζουν οθόνη. Το Info έχει δικό του χειρισμό,
+    // αλλιώς το showView(undefined) θα γύριζε σιωπηλά στο χρονόμετρο.
+    toastMenu.querySelectorAll('.menu-item[data-view]').forEach((item) => {
       item.addEventListener('click', () => {
         showView(item.dataset.view);
         closeMenu();
       });
     });
+
+    // --- Info ---
+    const infoDialog = document.getElementById('info-dialog');
+    function openInfo() {
+      menuOverlay.classList.add('open');
+      infoDialog.classList.add('open');
+      infoDialog.setAttribute('aria-hidden', 'false');
+    }
+    function closeInfo() {
+      infoDialog.classList.remove('open');
+      infoDialog.setAttribute('aria-hidden', 'true');
+      menuOverlay.classList.remove('open');
+    }
+    document.getElementById('menu-info').addEventListener('click', () => {
+      toastMenu.classList.remove('open');
+      toastMenu.setAttribute('aria-hidden', 'true');
+      openInfo();
+    });
+    document.getElementById('info-close').addEventListener('click', closeInfo);
+    // Πάτημα έξω από το παράθυρο: κλείνει ό,τι είναι ανοιχτό (μενού ή Info)
+    menuOverlay.addEventListener('click', closeInfo);
 
     let savedView = 'timer';
     try { savedView = localStorage.getItem('mytimer.view') || 'timer'; } catch (err) { console.warn('localStorage:', err.message); }
@@ -1110,7 +1212,49 @@
         return s.replace('-', '−');
       }
 
-      return { evaluate, format, tokenize };
+      // ± : αλλάζει το πρόσημο του τελευταίου στοιχείου της παράστασης.
+      //   «3E5» -> «3E−5» (εκθέτης) · «12+34» -> «12−34» · «5×3» -> «5×−3» · «−3» -> «3»
+      //   π, e, Ans, ) κ.λπ. στο τέλος -> όλη η παράσταση σε «−( … )» (και ξανά πίσω).
+      function toggleSign(expr) {
+        // 1) Εκθέτης: ...E, ...E5, ...E−5
+        let m = expr.match(/E(−?)(\d*)$/);
+        if (m) {
+          const head = expr.slice(0, expr.length - m[0].length);
+          return head + 'E' + (m[1] ? '' : '−') + m[2];
+        }
+        // 2) Αριθμός στο τέλος
+        m = expr.match(/(\d+\.?\d*|\.\d+)$/);
+        if (m) {
+          const start = expr.length - m[0].length;
+          const before = expr[start - 1];
+          const isUnaryAt = (i) => i === 0 || /[+−×÷^(E]/.test(expr[i - 1]);
+          if (before === '−' && isUnaryAt(start - 1)) return expr.slice(0, start - 1) + expr.slice(start); // −3 -> 3
+          if (before === '−') return expr.slice(0, start - 1) + '+' + expr.slice(start);                   // 12−34 -> 12+34
+          if (before === '+') return expr.slice(0, start - 1) + '−' + expr.slice(start);                   // 12+34 -> 12−34
+          return expr.slice(0, start) + '−' + expr.slice(start);                                          // 5×3 -> 5×−3
+        }
+        // 3) Κενό ή τελειώνει σε τελεστή/«(»: ετοιμάζει αρνητικό αριθμό (ή τον αναιρεί)
+        if (expr === '' || /[+×÷^(]$/.test(expr)) return expr + '−';
+        if (expr.endsWith('−')) {
+          const i = expr.length - 1;
+          return (i === 0 || /[+−×÷^(]/.test(expr[i - 1])) ? expr.slice(0, -1) : expr + '−';
+        }
+        // 4) Οτιδήποτε άλλο (π, e, Ans, «)», «!», «%»): όλη η παράσταση με αντίθετο πρόσημο
+        if (expr.startsWith('−(') && expr.endsWith(')') && wrapsWhole(expr.slice(1))) return expr.slice(2, -1);
+        return '−(' + expr + ')';
+      }
+
+      // Αληθές αν η πρώτη «(» κλείνει ακριβώς στην τελευταία θέση: «(1)+(2)» δεν τυλίγει όλο.
+      function wrapsWhole(s) {
+        let depth = 0;
+        for (let i = 0; i < s.length; i++) {
+          if (s[i] === '(') depth++;
+          else if (s[i] === ')') { depth--; if (depth === 0 && i < s.length - 1) return false; }
+        }
+        return depth === 0;
+      }
+
+      return { evaluate, format, tokenize, toggleSign };
     })();
     // ENGINE END
 
@@ -1208,6 +1352,16 @@
       renderCalc();
     }
 
+    function changeSign() {
+      if (justEvaluated) {
+        // Μετά το '=': αλλάζει το πρόσημο του αποτελέσματος → «−(Ans)»
+        expr = 'Ans';
+        justEvaluated = false;
+      }
+      expr = CalcEngine.toggleSign(expr);
+      renderCalc();
+    }
+
     function backspace() {
       if (justEvaluated) { justEvaluated = false; }
       const m = expr.match(/(asin\(|acos\(|atan\(|sin\(|cos\(|tan\(|ln\(|log\(|√\(|Ans)$/);
@@ -1250,6 +1404,7 @@
       if (action === 'clear') return clearAll();
       if (action === 'back') return backspace();
       if (action === 'equals') return equals();
+      if (action === 'sign') return changeSign();
       if (action === 'inv') return setInv(!invMode);
       if (action === 'angle') {
         angleMode = angleMode === 'DEG' ? 'RAD' : 'DEG';
